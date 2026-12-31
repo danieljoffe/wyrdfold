@@ -15,6 +15,7 @@ import LinkButton from '@/components/kit/LinkButton';
 import WaitlistForm from './WaitlistForm';
 import { deploymentMode } from '@/lib/deployment';
 import { readSignupMode } from '@/lib/api/signupMode';
+import { hostedServiceRetired, SOURCE_REPO_URL } from '@/lib/hostedService';
 
 const HERO_SUBTITLE =
   'Job hunting has become a second job — endless boards, postings you miss, your resume rewritten for the 40th time. WyrdFold runs the search for you: relevant roles and ready-to-send, tailored applications, delivered while you get on with your life.';
@@ -110,8 +111,13 @@ export default async function WyrdfoldLandingPage() {
   // direct sign-in CTA — a self-hosted instance has no waitlist. saas keeps
   // the hosted funnel. Phase 3 slice 5 adds the third state: open-saas
   // swaps the waitlist for a sign-up CTA once the operator flips signup.
+  // A retired hosted service (see lib/hostedService) has no backend: the
+  // waitlist and sign-in would both fail, so they give way to a notice, and
+  // the signup-mode probe is skipped rather than fired at an API that's gone.
   const mode = deploymentMode();
-  const signupOpen = mode === 'saas' && (await readSignupMode()) === 'open';
+  const retired = mode === 'saas' && hostedServiceRetired();
+  const signupOpen =
+    mode === 'saas' && !retired && (await readSignupMode()) === 'open';
   return (
     <div className='mx-auto w-full max-w-6xl px-4 md:px-6'>
       {/*
@@ -131,11 +137,13 @@ export default async function WyrdfoldLandingPage() {
       <section className='py-16 md:py-24'>
         <div className='max-w-3xl'>
           <span className='inline-flex items-center rounded-full border border-brand-300/40 bg-brand-300/10 px-3 py-1 font-mono text-xs uppercase tracking-wider text-brand-950 dark:text-brand-300'>
-            {mode === 'saas'
-              ? signupOpen
-                ? 'Signups are open'
-                : 'Now taking waitlist signups'
-              : 'Self-hosted instance'}
+            {retired
+              ? 'No longer operating'
+              : mode === 'saas'
+                ? signupOpen
+                  ? 'Signups are open'
+                  : 'Now taking waitlist signups'
+                : 'Self-hosted instance'}
           </span>
           <Heading
             variant='detail'
@@ -157,7 +165,23 @@ export default async function WyrdfoldLandingPage() {
               creates accounts while the switch is open). self_host:
               sign-in IS the CTA — there is no waitlist. */}
           <div className='mt-8 flex flex-col gap-4'>
-            {mode === 'saas' && !signupOpen ? (
+            {retired ? (
+              <>
+                <Text variant='body' as='p' className='text-text-secondary'>
+                  WyrdFold has wound down and is no longer taking signups or
+                  sign-ins. The full source is open on GitHub.
+                </Text>
+                <div>
+                  <LinkButton
+                    name='wyrdfold-hero-source'
+                    href={SOURCE_REPO_URL}
+                    variant='secondary'
+                  >
+                    View the source on GitHub
+                  </LinkButton>
+                </div>
+              </>
+            ) : mode === 'saas' && !signupOpen ? (
               <>
                 <WaitlistForm />
                 <Text variant='helper' as='p' className='text-text-tertiary'>
@@ -363,7 +387,12 @@ export default async function WyrdfoldLandingPage() {
             Stop chasing the search. Let it come to you.
           </Heading>
           <Text variant='body' as='p' className='max-w-xl text-text-secondary'>
-            {mode === 'saas' && !signupOpen ? (
+            {retired ? (
+              <>
+                The hosted service has wound down, but the code that ran it is
+                open source — read it, fork it, or self-host your own instance.
+              </>
+            ) : mode === 'saas' && !signupOpen ? (
               <>
                 Join the waitlist and we&apos;ll email you the moment a spot
                 opens up. WyrdFold is in early access while we get it right, so
@@ -379,7 +408,11 @@ export default async function WyrdfoldLandingPage() {
             )}
           </Text>
           <div className='flex w-full max-w-md flex-col items-center gap-3'>
-            {mode === 'saas' && !signupOpen ? (
+            {retired ? (
+              <LinkButton name='wyrdfold-footer-source' href={SOURCE_REPO_URL}>
+                View the source on GitHub
+              </LinkButton>
+            ) : mode === 'saas' && !signupOpen ? (
               <>
                 <WaitlistForm />
                 <Text variant='helper' as='p' className='text-text-tertiary'>

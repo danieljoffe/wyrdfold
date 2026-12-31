@@ -37,3 +37,48 @@ describe('PublicLayout header', () => {
     expect(badge.closest('a')).toBeNull();
   });
 });
+
+// Retired hosted service (lib/hostedService, default in saas mode): /search
+// and /login need the shut-down backend, and "private beta" is no longer true.
+describe('PublicLayout (saas, hosted service retired)', () => {
+  const ORIGINAL_MODE = process.env['NEXT_PUBLIC_DEPLOYMENT_MODE'];
+  beforeEach(() => {
+    process.env['NEXT_PUBLIC_DEPLOYMENT_MODE'] = 'saas';
+  });
+  afterEach(() => {
+    if (ORIGINAL_MODE === undefined) {
+      delete process.env['NEXT_PUBLIC_DEPLOYMENT_MODE'];
+    } else {
+      process.env['NEXT_PUBLIC_DEPLOYMENT_MODE'] = ORIGINAL_MODE;
+    }
+    delete process.env['WYRDFOLD_HOSTED_RETIRED'];
+  });
+
+  function renderLayout() {
+    return render(
+      <PublicLayout>
+        <p>page</p>
+      </PublicLayout>
+    );
+  }
+
+  it('drops the sign-in and search links and the beta strip', () => {
+    const { container } = renderLayout();
+    expect(screen.getByText('Wound down.')).toBeInTheDocument();
+    expect(screen.queryByText('Private beta.')).not.toBeInTheDocument();
+    expect(screen.queryByText('Beta')).not.toBeInTheDocument();
+    expect(container.querySelector('a[href="/login"]')).toBeNull();
+    expect(container.querySelector('a[href="/search"]')).toBeNull();
+    // The home link and legal pages stay reachable.
+    expect(screen.getByRole('link', { name: 'WyrdFold home' })).toBeVisible();
+    expect(container.querySelector('a[href="/privacy"]')).not.toBeNull();
+  });
+
+  it('keeps the live header when retirement is opted out', () => {
+    process.env['WYRDFOLD_HOSTED_RETIRED'] = 'false';
+    const { container } = renderLayout();
+    expect(screen.getByText('Private beta.')).toBeInTheDocument();
+    expect(container.querySelector('a[href="/login"]')).not.toBeNull();
+    expect(container.querySelector('a[href="/search"]')).not.toBeNull();
+  });
+});

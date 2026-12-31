@@ -17,15 +17,19 @@ function restoreMode(): void {
   } else {
     process.env['NEXT_PUBLIC_DEPLOYMENT_MODE'] = ORIGINAL_MODE;
   }
+  // hostedServiceRetired() defaults to retired; specs that exercise the live
+  // hosted funnel opt out per-describe, so always clear it afterwards.
+  delete process.env['WYRDFOLD_HOSTED_RETIRED'];
 }
 
-// The narrative-funnel specs below document the HOSTED (saas) homepage; the
-// self_host variant swaps the waitlist funnel for a sign-in CTA (Phase 2) and
-// has its own describe at the bottom. deploymentMode() reads the env at call
-// time, so flipping it per-describe works.
+// The narrative-funnel specs below document the LIVE HOSTED (saas) homepage
+// (retirement explicitly opted out); the retired and self_host variants have
+// their own describes below. deploymentMode() and hostedServiceRetired() read
+// the env at call time, so flipping it per-describe works.
 describe('WyrdfoldLandingPage', () => {
   beforeEach(() => {
     process.env['NEXT_PUBLIC_DEPLOYMENT_MODE'] = 'saas';
+    process.env['WYRDFOLD_HOSTED_RETIRED'] = 'false';
   });
   afterEach(() => {
     restoreMode();
@@ -132,6 +136,7 @@ describe('WyrdfoldLandingPage (self_host mode)', () => {
 describe('WyrdfoldLandingPage (saas, signup open)', () => {
   beforeEach(() => {
     process.env['NEXT_PUBLIC_DEPLOYMENT_MODE'] = 'saas';
+    process.env['WYRDFOLD_HOSTED_RETIRED'] = 'false';
     process.env['WYRDFOLD_API_URL'] = 'http://api.test';
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
@@ -175,5 +180,76 @@ describe('WyrdfoldLandingPage (saas, signup open)', () => {
     render(await WyrdfoldLandingPage());
 
     expect(screen.getByText('Now taking waitlist signups')).toBeInTheDocument();
+  });
+});
+
+// The hosted service was wound down (lib/hostedService): with no backend, a
+// saas homepage must not offer the waitlist or sign-in (both would fail) and
+// must not probe the dead API. Retired is the DEFAULT — no opt-in env needed.
+describe('WyrdfoldLandingPage (saas, hosted service retired)', () => {
+  beforeEach(() => {
+    process.env['NEXT_PUBLIC_DEPLOYMENT_MODE'] = 'saas';
+    process.env['WYRDFOLD_API_URL'] = 'http://api.test';
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ mode: 'open' }),
+    }) as jest.Mock;
+  });
+  afterEach(() => {
+    restoreMode();
+    delete process.env['WYRDFOLD_API_URL'];
+    jest.restoreAllMocks();
+  });
+
+  it('replaces the waitlist and sign-in with a wound-down notice', async () => {
+    const { container } = render(await WyrdfoldLandingPage());
+
+    expect(screen.getByText('No longer operating')).toBeInTheDocument();
+    expect(screen.getByText(/WyrdFold has wound down/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole('textbox', { name: /email/i })
+    ).not.toBeInTheDocument();
+    expect(container.innerHTML).not.toMatch(/waitlist/i);
+    expect(
+      screen.queryByRole('link', { name: /sign in|create your account/i })
+    ).not.toBeInTheDocument();
+    expect(container.querySelector('a[href="/login"]')).toBeNull();
+
+    const sourceLinks = screen.getAllByRole('link', {
+      name: 'View the source on GitHub',
+    });
+    expect(sourceLinks).toHaveLength(2); // hero + closing CTA
+    for (const link of sourceLinks) {
+      expect(link).toHaveAttribute(
+        'href',
+        'https://github.com/danieljoffe/wyrdfold'
+      );
+    }
+  });
+
+  it('does not probe the (shut down) signup-mode API', async () => {
+    render(await WyrdfoldLandingPage());
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the narrative sections and heading outline', async () => {
+    render(await WyrdfoldLandingPage());
+    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(4);
+    expect(screen.getByText('How it works')).toBeInTheDocument();
+  });
+
+  it('has no jest-axe a11y violations when retired', async () => {
+    const { container } = render(await WyrdfoldLandingPage());
+    await expectNoA11yViolations(container, {
+      disableRules: ['heading-order'],
+    });
+  });
+
+  it('does not affect self_host mode', async () => {
+    delete process.env['NEXT_PUBLIC_DEPLOYMENT_MODE'];
+    render(await WyrdfoldLandingPage());
+    expect(screen.getByText('Self-hosted instance')).toBeInTheDocument();
+    expect(screen.queryByText('No longer operating')).not.toBeInTheDocument();
   });
 });
