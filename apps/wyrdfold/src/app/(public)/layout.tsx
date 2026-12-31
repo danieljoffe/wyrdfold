@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { Mail } from 'lucide-react';
 import LinkButton from '@/components/kit/LinkButton';
 import WyrdfoldWordmark from '@/components/WyrdfoldWordmark';
+import { deploymentMode } from '@/lib/deployment';
+import { hostedServiceRetired } from '@/lib/hostedService';
 
 // lucide-react 1.x removed its deprecated brand icons; these are the same
 // stroke paths the 0.x Github/Linkedin icons used, inlined.
@@ -86,6 +88,9 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
   // CSP forces it — see (public)/page.tsx). The footer year stays current
   // without a redeploy; that's a minor upside, not the reason for the change.
   const year = new Date().getFullYear();
+  // A retired hosted service has no backend (lib/hostedService): /search and
+  // /login can only fail, and the "private beta" strip would be untrue.
+  const retired = deploymentMode() === 'saas' && hostedServiceRetired();
 
   return (
     <div className='min-h-screen flex flex-col bg-surface text-text-primary'>
@@ -98,13 +103,23 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
         className='border-b border-border bg-surface-elevated'
       >
         <div className='mx-auto w-full max-w-6xl px-4 py-2 md:px-6'>
-          <p className='text-xs md:text-sm text-text-secondary'>
-            <span className='font-semibold text-text-primary'>
-              Private beta.
-            </span>{' '}
-            WyrdFold is under active development — accounts and data may be
-            reset without notice while we iterate.
-          </p>
+          {retired ? (
+            <p className='text-xs md:text-sm text-text-secondary'>
+              <span className='font-semibold text-text-primary'>
+                Wound down.
+              </span>{' '}
+              The hosted WyrdFold service is no longer operating; the source
+              stays open on GitHub.
+            </p>
+          ) : (
+            <p className='text-xs md:text-sm text-text-secondary'>
+              <span className='font-semibold text-text-primary'>
+                Private beta.
+              </span>{' '}
+              WyrdFold is under active development — accounts and data may be
+              reset without notice while we iterate.
+            </p>
+          )}
         </div>
       </div>
       <header className='border-b border-border'>
@@ -121,26 +136,30 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                 aria-label, so visible words inside it would be missing from
                 that name (WCAG 2.5.3 Label in Name — axe's
                 label-content-name-mismatch failed the landing page for it). */}
-            <span className='ml-1 inline-flex items-center rounded-full border border-brand-300/40 bg-brand-300/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-brand-950 dark:text-brand-300'>
-              Beta
-            </span>
+            {!retired && (
+              <span className='ml-1 inline-flex items-center rounded-full border border-brand-300/40 bg-brand-300/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-brand-950 dark:text-brand-300'>
+                Beta
+              </span>
+            )}
           </div>
-          <div className='flex items-center gap-3 sm:gap-4'>
-            <Link
-              href='/search'
-              className='rounded-md text-sm font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface'
-            >
-              Search jobs
-            </Link>
-            <LinkButton
-              name='wyrdfold-public-header-sign-in'
-              href='/login'
-              variant='outline'
-              size='sm'
-            >
-              Sign in
-            </LinkButton>
-          </div>
+          {!retired && (
+            <div className='flex items-center gap-3 sm:gap-4'>
+              <Link
+                href='/search'
+                className='rounded-md text-sm font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface'
+              >
+                Search jobs
+              </Link>
+              <LinkButton
+                name='wyrdfold-public-header-sign-in'
+                href='/login'
+                variant='outline'
+                size='sm'
+              >
+                Sign in
+              </LinkButton>
+            </div>
+          )}
         </div>
       </header>
       <main id='main-content' className='flex-1'>
